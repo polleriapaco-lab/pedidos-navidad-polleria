@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -95,9 +97,23 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openWhatsApp(phone: String, message: String) {
             runOnUiThread {
-                val clean = phone.filter(Char::isDigit).let { if (it.length == 9) "34$it" else it }
-                val uri = Uri.parse("https://wa.me/$clean?text=${Uri.encode(message)}")
-                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                val uri = Uri.parse("https://wa.me/$phone?text=${Uri.encode(message)}")
+                val intent = Intent(Intent.ACTION_VIEW, uri)
+                for (target in listOf("com.whatsapp.w4b", "com.whatsapp", null)) {
+                    try {
+                        startActivity(Intent(intent).setPackage(target))
+                        return@runOnUiThread
+                    } catch (_: ActivityNotFoundException) {
+                        // Try the next app or the browser.
+                    } catch (_: SecurityException) {
+                        // Android may block an app in another profile.
+                    }
+                }
+                Toast.makeText(
+                    this@MainActivity,
+                    "No se pudo abrir WhatsApp. Comprueba que esté instalado y vuelve a intentarlo.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
 

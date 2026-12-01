@@ -135,7 +135,7 @@
   <section class="panel" id="done" hidden>
     <h3>✓ Pedido guardado</h3>
     <p id="done-text"></p>
-    <div class="actions"><button type="button" class="btn btn-primary" id="new-order">Crear otro pedido</button></div>
+    <div class="actions"><button type="button" class="btn" id="retry-whatsapp">Volver a abrir WhatsApp</button><button type="button" class="btn btn-primary" id="new-order">Crear otro pedido</button></div>
   </section>
 
   <section class="panel" id="orders-screen" hidden>
@@ -350,14 +350,64 @@
       [7,14,21,30].forEach(i=>{const d=new Date();d.setDate(d.getDate()+i);const value=iso(d),used=orders.filter(o=>o.date===value&&o.status!=='Cancelado').length;const b=document.createElement('button');b.type='button';b.className='btn viz-tile date';b.innerHTML='<strong>'+new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short'}).format(d)+'</strong><span class="text-small">'+used+' de '+limit()+' pedidos</span>';b.onclick=()=>{pickup=value;pickupInput.value=pickup;dateGrid.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');};dateGrid.appendChild(b);});
       const prettyDate=value=>new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'long',year:'numeric'}).format(new Date(value+'T12:00:00'));
       const nextOrderNumber=(date,exclude=null)=>{const day=Number(date.slice(8,10));const used=orders.filter(o=>o!==exclude&&o.date===date).map(o=>Number(String(o.number).split('-').pop())||0);return day+'-'+((used.length?Math.max(...used):0)+1);};
-      const cleanPhone=value=>{let n=value.replace(/\D/g,'');if(n.length===9)n='34'+n;return n;};
+      const cleanPhone=value=>{
+        const raw=value.trim();
+        let digits=raw.replace(/\D/g,'');
+        if(raw.startsWith('00'))digits=digits.slice(2);
+        else if(!raw.startsWith('+')&&digits.length===9)digits='34'+digits;
+        return /^[1-9]\d{7,14}$/.test(digits)?digits:'';
+      };
       const confirmationMessage=(name,number,date,items)=>'Hola, '+name+'.\n\nLe confirmamos que su pedido nº '+number+' ha quedado registrado correctamente:\n\n'+items.map(x=>'• '+itemDetail(x)).join('\n')+'\n\n📅 Día de recogida: '+prettyDate(date)+'.\n\nPor favor, indique el número de pedido '+number+' cuando venga a recogerlo.\n\nMuchas gracias por confiar en nosotros.\n\n'+shop;
       const reminderMessage=o=>'Hola, '+o.name+'.\n\nLe recordamos su pedido nº '+o.number+':\n\n'+o.items.map(x=>'• '+itemDetail(x)).join('\n')+'\n\n📅 Recogida: '+prettyDate(o.date)+'.\n\nPor favor, indique el número de pedido '+o.number+' al recogerlo.\n\nMuchas gracias.\n\n'+shop;
       const preparedMessage=o=>'Hola, '+o.name+'.\n\nLe informamos de que su pedido nº '+o.number+' ya está preparado y puede pasar a recogerlo.\n\n'+o.items.map(x=>'• '+itemDetail(x)).join('\n')+'\n\n📅 Día de recogida: '+prettyDate(o.date)+'.\n\nPor favor, indique el número de pedido '+o.number+'.\n\nMuchas gracias.\n\n'+shop;
       const updatedMessage=o=>'Hola, '+o.name+'.\n\nHemos actualizado su pedido nº '+o.number+':\n\n'+o.items.map(x=>'• '+itemDetail(x)).join('\n')+'\n\n📅 Nuevo día de recogida: '+prettyDate(o.date)+'.\n\nMuchas gracias.\n\n'+shop;
       const openWhatsApp=(phone,message)=>{const n=cleanPhone(phone);if(!n){alert('No hay un teléfono válido para abrir WhatsApp.');return;}if(window.Android?.openWhatsApp)Android.openWhatsApp(n,message);else window.open('https://wa.me/'+n+'?text='+encodeURIComponent(message),'_blank');};
       root.querySelector('#to-summary').onclick=()=>{pickup=pickupInput.value||pickup;if(!pickup||!cart.length)return;const chosen=selectedClientId&&clients.find(x=>x.id===selectedClientId);if(chosen?.blacklisted){alert('🚫 Este cliente está en la LISTA NEGRA por: '+(chosen.blacklistReason||'pedido no recogido')+'\n\nNo se puede continuar con el pedido. Si aun así quiere aceptarlo, quite primero la marca desde Clientes.');return;}if(orders.filter(o=>o.date===pickup&&o.status!=='Cancelado').length>=limit()){alert('Ese día ha alcanzado el límite máximo de '+limit()+' pedidos.');return;}const name=root.querySelector('#customer-name').value.trim()||'Cliente';const phone=root.querySelector('#customer-phone').value.trim()||'Sin teléfono';const deposit=root.querySelector('#deposit-status').value,amount=root.querySelector('#deposit-amount').value.trim();currentNumber=nextOrderNumber(pickup);const lines=cart.map(x=>x.product+' — '+x.quantity+' — '+x.prep).join('<br>');root.querySelector('#summary').innerHTML='<div class="summary-row"><span class="muted">Pedido</span><strong>'+currentNumber+'</strong></div><div class="summary-row"><span class="muted">Cliente</span><span>'+name+' · '+phone+'</span></div><div class="summary-row"><span class="muted">Productos</span><span>'+lines+'</span></div><div class="summary-row"><span class="muted">Señal</span><strong>'+deposit+(amount?' · '+amount:'')+'</strong></div><div class="summary-row"><span class="muted">Recogida</span><strong>'+prettyDate(pickup)+'</strong></div>';currentWhatsAppMessage=confirmationMessage(name,currentNumber,pickup,cart);root.querySelector('#whatsapp-preview').textContent=currentWhatsAppMessage;go(5);};
-      root.querySelector('#confirm').onclick=()=>{const phone=root.querySelector('#customer-phone').value.trim();const order={number:currentNumber,name:root.querySelector('#customer-name').value.trim()||'Cliente',phone,date:pickup,createdAt:new Date().toISOString(),items:cart.map(x=>({...x})),status:'Pendiente',deposit:root.querySelector('#deposit-status').value,depositAmount:root.querySelector('#deposit-amount').value.trim()};orders.push(order);upsertClient(order.name,order.phone);saveOrders();window.Android?.scheduleReminder?.(order.number,order.name,order.date);openWhatsApp(phone,currentWhatsAppMessage);root.querySelectorAll('section.panel').forEach(x=>x.hidden=true);root.querySelector('#done').hidden=false;root.querySelector('#done-text').textContent='El pedido '+currentNumber+' queda organizado para el '+prettyDate(pickup)+'. WhatsApp se ha abierto con el mensaje completo listo para enviar.';};
+      field('confirm').onclick=()=>{
+        const phone=field('customer-phone').value.trim();
+        const order={
+          number:currentNumber,
+          name:field('customer-name').value.trim()||'Cliente',
+          phone,
+          date:pickup,
+          createdAt:new Date().toISOString(),
+          items:cart.map(x=>({...x})),
+          status:'Pendiente',
+          deposit:field('deposit-status').value,
+          depositAmount:field('deposit-amount').value.trim()
+        };
+
+        orders.push(order);
+        try {
+          saveOrders();
+        } catch(error) {
+          orders.pop();
+          alert('No se pudo guardar el pedido. Comprueba el espacio disponible y vuelve a intentarlo.');
+          return;
+        }
+
+        root.querySelectorAll('section.panel').forEach(x=>x.hidden=true);
+        field('done').hidden=false;
+        const validPhone=Boolean(cleanPhone(phone));
+        field('done-text').textContent='El pedido '+order.number+' queda guardado para el '+prettyDate(order.date)+'. '+(validPhone
+          ? 'Puedes volver a abrir WhatsApp desde aquí.'
+          : 'Para enviar la confirmación, añade un teléfono válido desde Modificar pedido.');
+        const message=currentWhatsAppMessage;
+        field('retry-whatsapp').hidden=!validPhone;
+        field('retry-whatsapp').onclick=()=>openWhatsApp(phone,message);
+
+        try {
+          upsertClient(order.name,phone);
+        } catch(error) {
+          console.warn('No se pudo actualizar la agenda',error);
+        }
+        try {
+          window.Android?.scheduleReminder?.(order.number,order.name,order.date);
+        } catch(error) {
+          console.warn('No se pudo programar el recordatorio',error);
+        }
+        if(validPhone)openWhatsApp(phone,message);
+      };
       function resetOrder(){cart=[];pickup='';currentNumber='';selectedProduct='';selectedPrep='';selectedClientId=null;pickupInput.value='';root.querySelector('#customer-name').value='';root.querySelector('#customer-phone').value='';root.querySelector('#client-search').value='';root.querySelector('#client-suggestions').innerHTML='';root.querySelector('#client-status').textContent='Si es nuevo, escribe sus datos. Se guardará automáticamente al confirmar.';root.querySelector('#deposit-status').value='Pendiente';root.querySelector('#deposit-amount').value='';renderCart();go(1);}
       root.querySelector('#new-order').onclick=resetOrder;root.querySelector('#nav-new').onclick=resetOrder;
       let ordersMode='day';
