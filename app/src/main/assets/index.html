@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <title>Pedidos Navidad – La Pollería 2.0</title>
+  <title>Pedidos</title>
   <style>
     :root{--foreground:#191919;--primary:#171717;--primary-foreground:#fff;--card:#fff;--card-foreground:#191919;--border:#dedede;--muted:#f2f2f2;--muted-foreground:#626262;--viz-series-1:#f36a10;--green:#16883f}
     *{box-sizing:border-box}body{margin:0;padding:16px;background:#f6f2ec;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}.btn{border:1px solid var(--border);background:#fff;color:#191919;border-radius:12px;padding:11px 14px;font:inherit;cursor:pointer}.btn-primary{background:#f36a10;color:#fff;border-color:#f36a10}.btn-ghost{background:transparent}.viz-tile{background:#fff}.form-label{display:grid;gap:7px;font-weight:650}.form-control{width:100%;border:1px solid #cfcfcf;border-radius:11px;padding:12px;background:#fff;color:#191919;font:inherit}.text-small{font-size:.84em}.viz-row{display:flex;gap:7px;flex-wrap:wrap}
@@ -66,7 +66,7 @@
   </style>
 
   <div class="appbar">
-    <div class="brand"><div class="mark">🐔</div><div>LA POLLERÍA 2.0<br><span class="text-small">Pedidos de Navidad</span></div></div>
+    <div class="brand"><div class="mark">🐔</div><div>LA POLLERÍA 2.0<br><span class="text-small">Pedidos</span></div></div>
     <div class="nav-actions"><button type="button" class="btn" id="nav-new">➕ Pedido</button><button type="button" class="btn" id="nav-orders">📅 Por día</button><button type="button" class="btn" id="nav-all-orders">📋 Activos</button><button type="button" class="btn" id="nav-clients">📒 Clientes</button><button type="button" class="btn" id="nav-history">📚 Historial</button><button type="button" class="btn" id="nav-count">🧮 Recuento</button><button type="button" class="btn" id="nav-tomorrow">🔔 Mañana</button><button type="button" class="btn" id="nav-backup">💾 Copia</button><button type="button" class="btn" id="nav-restore">↩ Restaurar</button><input type="file" id="restore-file" accept="application/json" hidden></div>
   </div>
 
@@ -99,7 +99,7 @@
     <div class="product-grid" id="product-grid"></div>
     <label class="form-label" id="other-product-wrap" hidden>Escribe el producto<input class="form-control" id="other-product" placeholder="Nombre del producto"></label>
     <div class="cart" id="cart-preview"></div>
-    <div class="actions"><button type="button" class="btn" data-back="1">← Atrás</button><button type="button" class="btn btn-primary" id="to-preparation">Cantidad y preparación →</button></div>
+    <div class="actions"><button type="button" class="btn" data-back="1">← Atrás</button><button type="button" class="btn btn-primary" id="to-preparation">Cantidad y preparación →</button><button type="button" class="btn" id="cart-to-pickup" data-next="4" hidden>Elegir recogida →</button></div>
   </section>
 
   <section class="panel" id="screen-3" hidden>
@@ -114,11 +114,12 @@
       <label class="form-label">Preparación para trufar<select class="form-control" id="truffle-select"><option>Todo picado</option><option>Muslos picados y pechuga entera</option><option>Muslos picados y pechuga en tiras</option></select></label>
     </div>
     <label class="form-label" id="other-prep-wrap" hidden>Escribe cómo lo quiere<textarea class="form-control" id="other-prep" rows="2" placeholder="Instrucciones de preparación"></textarea></label>
-    <div class="actions"><button type="button" class="btn" data-back="2">← Atrás</button><button type="button" class="btn btn-primary" id="add-line">Guardar producto y elegir recogida →</button></div>
+    <div class="actions"><button type="button" class="btn" data-back="2">← Atrás</button><button type="button" class="btn btn-primary" id="add-line-another">Añadir producto y seguir añadiendo</button><button type="button" class="btn btn-primary" id="add-line">Añadir producto y elegir recogida →</button></div>
   </section>
 
   <section class="panel" id="screen-4" hidden>
     <h3>Elige el día de recogida</h3>
+    <div class="cart" id="pickup-cart"></div>
     <label class="form-label">Cualquier fecha disponible<input type="date" class="form-control" id="pickup-date"></label>
     <p class="muted text-small">Fechas rápidas</p>
     <div class="calendar" id="date-grid"></div>
@@ -336,14 +337,54 @@
       function qty(){return root.querySelector('#custom-quantity').value.trim()||(quantity+' '+(quantity===1?'unidad':'unidades'));}
       function itemDetail(x){return x.product+' — '+x.quantity+' — '+x.prep+(x.note?'\n  Nota: '+x.note:'');}
       function prep(){if(selectedPrep==='Para trufar')return 'Para trufar: '+root.querySelector('#truffle-select').value;if(selectedPrep==='Otros')return root.querySelector('#other-prep').value.trim()||'Preparación especial';return selectedPrep;}
-      function renderCart(){const c=root.querySelector('#cart-preview');c.innerHTML=cart.length?'<strong>Productos añadidos</strong>':'';cart.forEach((x,i)=>{const r=document.createElement('div');r.className='cart-row';r.innerHTML='<span>'+x.product+' · '+x.quantity+' · '+x.prep+(x.note?' · 📝 '+x.note:'')+'</span><button type="button" class="btn btn-ghost">Quitar</button>';r.querySelector('button').onclick=()=>{cart.splice(i,1);renderCart();};c.appendChild(r);});}
+      function renderCart(){
+        field('cart-to-pickup').hidden=!cart.length;
+        for(const id of ['cart-preview','pickup-cart']){
+          const list=field(id);
+          list.innerHTML=cart.length?'<strong>Productos añadidos al pedido</strong>':'';
+          cart.forEach((item,index)=>{
+            const row=document.createElement('div');
+            row.className='cart-row';
+            const details=document.createElement('span');
+            details.textContent=itemDetail(item);
+            const remove=document.createElement('button');
+            remove.type='button';
+            remove.className='btn btn-ghost';
+            remove.textContent='Quitar';
+            remove.onclick=()=>{cart.splice(index,1);renderCart();};
+            row.append(details,remove);
+            list.appendChild(row);
+          });
+        }
+      }
       root.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>go(Number(b.dataset.next)));
       root.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>go(Number(b.dataset.back)));
       function openPreparation(){if(!selectedProduct)return;root.querySelector('#selected-title').textContent='¿Cómo quiere '+actualProduct()+'?';go(3);}
       root.querySelector('#to-preparation').onclick=openPreparation;
       root.querySelector('#minus').onclick=()=>{quantity=Math.max(1,quantity-1);root.querySelector('#quantity-label').textContent=quantity+' '+(quantity===1?'unidad':'unidades');};
       root.querySelector('#plus').onclick=()=>{quantity++;root.querySelector('#quantity-label').textContent=quantity+' unidades';};
-      root.querySelector('#add-line').onclick=()=>{if(!selectedPrep)return;cart.push({product:actualProduct(),quantity:qty(),prep:prep(),note:root.querySelector('#order-note').value.trim()});renderCart();selectedProduct='';selectedPrep='';quantity=1;root.querySelector('#quantity-label').textContent='1 unidad';root.querySelector('#custom-quantity').value='';root.querySelector('#order-note').value='';grid.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));prepGrid.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));go(4);};
+      function addProduct(nextStep){
+        if(!selectedProduct||!selectedPrep){
+          alert('Selecciona el producto y su forma de preparación.');
+          return;
+        }
+        cart.push({product:actualProduct(),quantity:qty(),prep:prep(),note:field('order-note').value.trim()});
+        renderCart();
+        clearProductSelection();
+        go(nextStep);
+      }
+      function clearProductSelection(){
+        selectedProduct='';
+        selectedPrep='';
+        quantity=1;
+        field('quantity-label').textContent='1 unidad';
+        for(const id of ['custom-quantity','order-note','other-product','other-prep'])field(id).value='';
+        for(const id of ['other-product-wrap','other-prep-wrap','truffle-options'])field(id).hidden=true;
+        field('truffle-select').selectedIndex=0;
+        for(const choices of [grid,prepGrid])choices.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed','false'));
+      }
+      field('add-line-another').onclick=()=>addProduct(2);
+      field('add-line').onclick=()=>addProduct(4);
       const dateGrid=root.querySelector('#date-grid'),pickupInput=root.querySelector('#pickup-date');pickupInput.min=iso(new Date());const max=new Date();max.setMonth(max.getMonth()+6);pickupInput.max=iso(max);pickupInput.onchange=()=>{pickup=pickupInput.value;dateGrid.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));};
       root.querySelector('#daily-limit').value=localStorage.getItem('polleria_daily_limit')||'25';
       const limit=()=>Number(root.querySelector('#daily-limit').value)||25;
@@ -408,7 +449,7 @@
         }
         if(validPhone)openWhatsApp(phone,message);
       };
-      function resetOrder(){cart=[];pickup='';currentNumber='';selectedProduct='';selectedPrep='';selectedClientId=null;pickupInput.value='';root.querySelector('#customer-name').value='';root.querySelector('#customer-phone').value='';root.querySelector('#client-search').value='';root.querySelector('#client-suggestions').innerHTML='';root.querySelector('#client-status').textContent='Si es nuevo, escribe sus datos. Se guardará automáticamente al confirmar.';root.querySelector('#deposit-status').value='Pendiente';root.querySelector('#deposit-amount').value='';renderCart();go(1);}
+      function resetOrder(){cart=[];pickup='';currentNumber='';clearProductSelection();selectedClientId=null;pickupInput.value='';root.querySelector('#customer-name').value='';root.querySelector('#customer-phone').value='';root.querySelector('#client-search').value='';root.querySelector('#client-suggestions').innerHTML='';root.querySelector('#client-status').textContent='Si es nuevo, escribe sus datos. Se guardará automáticamente al confirmar.';root.querySelector('#deposit-status').value='Pendiente';root.querySelector('#deposit-amount').value='';renderCart();go(1);}
       root.querySelector('#new-order').onclick=resetOrder;root.querySelector('#nav-new').onclick=resetOrder;
       let ordersMode='day';
       function activeOrder(o){return !['Entregado','Cancelado'].includes(o.status);}
