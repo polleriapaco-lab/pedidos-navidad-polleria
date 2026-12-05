@@ -456,12 +456,12 @@
       function statusClass(status){return status==='Preparado'?' prepared':'';}
       function renderOrders(){
         const selected=root.querySelector('#orders-date').value,list=root.querySelector('#orders-list');list.innerHTML='';
-        if(ordersMode==='day'&&!selected){list.innerHTML='<p class="muted">Selecciona un día para ver únicamente sus pedidos activos.</p>';return;}
+        if(ordersMode==='day'&&!selected){list.innerHTML='<p class="muted">Selecciona un día para ver todos sus pedidos.</p>';return;}
         const visible=orders.filter(o=>{
           if(ordersMode==='history')return !activeOrder(o);
-          if(!activeOrder(o))return false;
-          return ordersMode==='all'||o.date===selected;
-        }).sort((a,b)=>b.date.localeCompare(a.date)||a.number.localeCompare(b.number));
+          if(ordersMode==='day')return o.date===selected;
+          return activeOrder(o);
+        }).sort((a,b)=>b.date.localeCompare(a.date)||a.number.localeCompare(b.number,'es',{numeric:true}));
         const grouped={};visible.forEach(o=>(grouped[o.date]??=[]).push(o));
         Object.entries(grouped).forEach(([date,rows])=>{
           const group=document.createElement('div');group.className='order-group';group.innerHTML='<strong>'+prettyDate(date)+' · '+rows.length+' pedidos</strong>';
@@ -518,7 +518,7 @@
       function sendReminder(o){openWhatsApp(o.phone,o.status==='Preparado'?preparedMessage(o):reminderMessage(o));}
       root.querySelector('#nav-orders').onclick=()=>{ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos activos por día';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value='';showPanel('orders-screen');renderOrders();};root.querySelector('#nav-all-orders').onclick=()=>{ordersMode='all';root.querySelector('#orders-heading').textContent='Todos los pedidos activos';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#nav-clients').onclick=()=>{showPanel('clients-screen');renderAgenda();};root.querySelector('#nav-history').onclick=()=>{ordersMode='history';root.querySelector('#orders-heading').textContent='Historial de entregados y cancelados';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#orders-date').onchange=renderOrders;
       function selectedReportDate(){return root.querySelector('#orders-date').value;}
-      function dayOrders(date){return orders.filter(o=>o.date===date&&o.status!=='Cancelado').sort((a,b)=>a.number.localeCompare(b.number));}
+      function dayOrders(date){return orders.filter(o=>o.date===date&&o.status!=='Cancelado').sort((a,b)=>a.number.localeCompare(b.number,'es',{numeric:true}));}
       function printDayReport(){
         const date=selectedReportDate();if(!date){alert('Selecciona primero el día que quieres imprimir.');return;}
         const rows=dayOrders(date);if(!rows.length){alert('No hay pedidos para ese día.');return;}
