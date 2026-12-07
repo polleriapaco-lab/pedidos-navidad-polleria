@@ -136,6 +136,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun reminderArtwork(): String = runCatching {
+            assets.open("recordatorio-pollero.jpg").use { input ->
+                Base64.encodeToString(input.readBytes(), Base64.NO_WRAP)
+            }
+        }.getOrDefault("")
+
+        @JavascriptInterface
         fun shareReminderImage(orderNumber: String, image: String) {
             val result = runCatching {
                 val directory = File(cacheDir, "exports").apply { mkdirs() }
