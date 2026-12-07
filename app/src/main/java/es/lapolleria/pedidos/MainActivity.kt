@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,6 +16,7 @@ import android.os.Bundle
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.Settings
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -131,6 +133,40 @@ class MainActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }, chooserTitle))
+        }
+
+        @JavascriptInterface
+        fun shareReminderImage(orderNumber: String, image: String) {
+            val result = runCatching {
+                val directory = File(cacheDir, "exports").apply { mkdirs() }
+                val number = orderNumber.replace(Regex("[^A-Za-z0-9-]"), "_").take(32)
+                val file = File.createTempFile("pedido-$number-", ".jpg", directory)
+                file.writeBytes(Base64.decode(image, Base64.DEFAULT))
+                FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", file)
+            }
+            runOnUiThread {
+                val uri = result.getOrNull()
+                if (uri != null) {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/jpeg"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri("Recordatorio de recogida", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    for (target in listOf("com.whatsapp.w4b", "com.whatsapp", null)) {
+                        try {
+                            val share = Intent(intent).setPackage(target)
+                            startActivity(if (target == null) Intent.createChooser(share, "Compartir recordatorio") else share)
+                            return@runOnUiThread
+                        } catch (_: ActivityNotFoundException) {
+                            // Try the next sharing option.
+                        } catch (_: SecurityException) {
+                            // Android may block an app in another profile.
+                        }
+                    }
+                }
+                Toast.makeText(this@MainActivity, "No se pudo compartir el recordatorio.", Toast.LENGTH_LONG).show()
+            }
         }
 
         @JavascriptInterface

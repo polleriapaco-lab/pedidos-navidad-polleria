@@ -515,7 +515,81 @@
       root.querySelector('#edit-save').onclick=()=>saveEditedOrder(false);
       root.querySelector('#edit-save-whatsapp').onclick=()=>saveEditedOrder(true);
       function printOrder(o){const previous=document.body.innerHTML;document.body.innerHTML='<main style="padding:30px;font-family:sans-serif"><h1>LA POLLERÍA 2.0</h1><h2>PEDIDO '+o.number+'</h2><p><strong>Cliente:</strong> '+o.name+' · '+o.phone+'</p><p><strong>Recogida:</strong> '+prettyDate(o.date)+'</p><p><strong>Estado:</strong> '+o.status+' · <strong>Señal:</strong> '+o.deposit+(o.depositAmount?' · '+o.depositAmount:'')+'</p><hr><h3>Productos y preparación</h3>'+o.items.map(x=>'<p><strong>'+x.product+'</strong> — '+x.quantity+'<br>Preparación: '+x.prep+'</p>').join('')+'<hr><p>'+shop.replaceAll('\n','<br>')+'</p></main>';if(window.Android?.printPage)Android.printPage();else window.print();setTimeout(()=>location.reload(),1200);}
-      function sendReminder(o){openWhatsApp(o.phone,o.status==='Preparado'?preparedMessage(o):reminderMessage(o));}
+      async function sendReminder(order){
+        if(order.status==='Preparado'){
+          openWhatsApp(order.phone,preparedMessage(order));
+          return;
+        }
+        try {
+          if(!window.Android?.shareReminderImage)throw new Error('Imagen no disponible');
+          const picture=new Image();
+          picture.src='recordatorio-pollero.jpg';
+          await picture.decode();
+          const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+          const width=1122, margin=74, textWidth=width-2*margin;
+          function wrap(text){
+            const lines=[];
+            for(const paragraph of String(text).split(/\r?\n/)){
+              let line='';
+              for(const word of paragraph.split(/\s+/)){
+                const candidate=line?line+' '+word:word;
+                if(ctx.measureText(candidate).width<=textWidth){line=candidate;continue;}
+                if(line)lines.push(line);
+                line='';
+                for(const character of word){
+                  if(ctx.measureText(line+character).width>textWidth){lines.push(line);line='';}
+                  line+=character;
+                }
+              }
+              lines.push(line);
+            }
+            return lines;
+          }
+          const bodyFont='bold 38px sans-serif';
+          ctx.font=bodyFont;
+          const greeting=wrap('Hola, '+order.name+'. Le recordamos su pedido.');
+          const products=order.items.flatMap(item=>wrap('• '+itemDetail(item)));
+          const footer=['Mercado de Chamartín · Puestos 61–62 · Planta alta','91 457 15 89'];
+          canvas.width=width;
+          canvas.height=884+46+greeting.length*50+72+products.length*50+40+88+footer.length*50+32;
+          ctx.fillStyle='#181818';
+          ctx.fillRect(0,0,width,canvas.height);
+          ctx.drawImage(picture,0,0,width,884);
+          const orange=ctx.createLinearGradient(0,710,0,838);
+          orange.addColorStop(0,'#ff8200');
+          orange.addColorStop(1,'#ff7900');
+          ctx.fillStyle=orange;
+          ctx.fillRect(365,710,385,124);
+          ctx.fillStyle='#080808';
+          ctx.textAlign='center';
+          ctx.font='900 110px sans-serif';
+          ctx.fillText(String(order.number),557,821,373);
+          ctx.textAlign='left';
+          let y=930;
+          ctx.font=bodyFont;
+          ctx.fillStyle='#fff';
+          for(const line of greeting){ctx.fillText(line,margin,y);y+=50;}
+          ctx.fillStyle='#ff8700';
+          ctx.font='bold 44px sans-serif';
+          ctx.fillText('Resumen del pedido',margin,y+8);
+          y+=72;
+          ctx.font=bodyFont;
+          ctx.fillStyle='#fff';
+          for(const line of products){ctx.fillText(line,margin,y);y+=50;}
+          ctx.fillStyle='#ff8300';
+          ctx.fillRect(margin,y-12,textWidth,72);
+          ctx.fillStyle='#080808';
+          ctx.font='bold 40px sans-serif';
+          ctx.fillText('Recogida · '+prettyDate(order.date),margin+20,y+36,textWidth-40);
+          y+=95;
+          ctx.fillStyle='#fff';
+          ctx.font='bold 34px sans-serif';
+          for(const line of footer){ctx.fillText(line,margin,y,textWidth);y+=50;}
+          Android.shareReminderImage(String(order.number),canvas.toDataURL('image/jpeg',0.9).split(',')[1]);
+        } catch(error) {
+          if(confirm('No se pudo preparar la tarjeta. ¿Abrir el recordatorio como texto?'))openWhatsApp(order.phone,reminderMessage(order));
+        }
+      }
       root.querySelector('#nav-orders').onclick=()=>{ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos activos por día';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value='';showPanel('orders-screen');renderOrders();};root.querySelector('#nav-all-orders').onclick=()=>{ordersMode='all';root.querySelector('#orders-heading').textContent='Todos los pedidos activos';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#nav-clients').onclick=()=>{showPanel('clients-screen');renderAgenda();};root.querySelector('#nav-history').onclick=()=>{ordersMode='history';root.querySelector('#orders-heading').textContent='Historial de entregados y cancelados';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#orders-date').onchange=renderOrders;
       function selectedReportDate(){return root.querySelector('#orders-date').value;}
       function dayOrders(date){return orders.filter(o=>o.date===date&&o.status!=='Cancelado').sort((a,b)=>a.number.localeCompare(b.number,'es',{numeric:true}));}
