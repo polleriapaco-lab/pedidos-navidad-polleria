@@ -435,7 +435,8 @@
           : 'Para enviar la confirmación, añade un teléfono válido desde Modificar pedido.');
         const message=currentWhatsAppMessage;
         field('retry-whatsapp').hidden=!validPhone;
-        field('retry-whatsapp').onclick=()=>openWhatsApp(phone,message);
+        const shareConfirmation=()=>shareOrderCard(order,'Confirmación de pedido','. Le confirmamos que su pedido ha quedado registrado.',message);
+        field('retry-whatsapp').onclick=shareConfirmation;
 
         try {
           upsertClient(order.name,phone);
@@ -447,7 +448,7 @@
         } catch(error) {
           console.warn('No se pudo programar el recordatorio',error);
         }
-        if(validPhone)openWhatsApp(phone,message);
+        if(validPhone)shareConfirmation();
       };
       function resetOrder(){cart=[];pickup='';currentNumber='';clearProductSelection();selectedClientId=null;pickupInput.value='';root.querySelector('#customer-name').value='';root.querySelector('#customer-phone').value='';root.querySelector('#client-search').value='';root.querySelector('#client-suggestions').innerHTML='';root.querySelector('#client-status').textContent='Si es nuevo, escribe sus datos. Se guardará automáticamente al confirmar.';root.querySelector('#deposit-status').value='Pendiente';root.querySelector('#deposit-amount').value='';renderCart();go(1);}
       root.querySelector('#new-order').onclick=resetOrder;root.querySelector('#nav-new').onclick=resetOrder;
@@ -515,8 +516,13 @@
       root.querySelector('#edit-save').onclick=()=>saveEditedOrder(false);
       root.querySelector('#edit-save-whatsapp').onclick=()=>saveEditedOrder(true);
       function printOrder(o){const previous=document.body.innerHTML;document.body.innerHTML='<main style="padding:30px;font-family:sans-serif"><h1>LA POLLERÍA 2.0</h1><h2>PEDIDO '+o.number+'</h2><p><strong>Cliente:</strong> '+o.name+' · '+o.phone+'</p><p><strong>Recogida:</strong> '+prettyDate(o.date)+'</p><p><strong>Estado:</strong> '+o.status+' · <strong>Señal:</strong> '+o.deposit+(o.depositAmount?' · '+o.depositAmount:'')+'</p><hr><h3>Productos y preparación</h3>'+o.items.map(x=>'<p><strong>'+x.product+'</strong> — '+x.quantity+'<br>Preparación: '+x.prep+'</p>').join('')+'<hr><p>'+shop.replaceAll('\n','<br>')+'</p></main>';if(window.Android?.printPage)Android.printPage();else window.print();setTimeout(()=>location.reload(),1200);}
-      async function sendReminder(order){
+      function sendReminder(order){
         const prepared=order.status==='Preparado';
+        return shareOrderCard(order,prepared?'Pedido preparado':'Recordatorio de recogida',
+          prepared?'. Su pedido ya está preparado.':'. Le recordamos su pedido.',
+          prepared?preparedMessage(order):reminderMessage(order));
+      }
+      async function shareOrderCard(order,title,intro,fallbackMessage){
         try {
           if(!window.Android?.shareReminderImage||!window.Android?.reminderArtwork)throw new Error('Imagen no disponible');
           const artwork=Android.reminderArtwork();
@@ -546,7 +552,7 @@
           }
           const bodyFont='bold 38px sans-serif';
           ctx.font=bodyFont;
-          const greeting=wrap('Hola, '+order.name+(prepared?'. Su pedido ya está preparado.':'. Le recordamos su pedido.'));
+          const greeting=wrap('Hola, '+order.name+intro);
           const products=order.items.flatMap(item=>wrap('• '+itemDetail(item)));
           const footer=['Mercado de Chamartín · Puestos 61–62 · Planta alta','91 457 15 89'];
           canvas.width=width;
@@ -554,6 +560,14 @@
           ctx.fillStyle='#181818';
           ctx.fillRect(0,0,width,canvas.height);
           ctx.drawImage(picture,0,0,width,884);
+          if(title!=='Recordatorio de recogida'){
+            ctx.fillStyle='#0e0e0e';
+            ctx.fillRect(230,96,665,49);
+            ctx.textAlign='center';
+            ctx.font='900 45px sans-serif';
+            ctx.fillStyle='#fff';
+            ctx.fillText(title,561,135,640);
+          }
           const orange=ctx.createLinearGradient(0,710,0,838);
           orange.addColorStop(0,'#ff8200');
           orange.addColorStop(1,'#ff7900');
@@ -586,7 +600,7 @@
           for(const line of footer){ctx.fillText(line,margin,y,textWidth);y+=50;}
           Android.shareReminderImage(String(order.number),canvas.toDataURL('image/jpeg',0.9).split(',')[1]);
         } catch(error) {
-          if(confirm('No se pudo preparar la tarjeta. ¿Abrir el recordatorio como texto?'))openWhatsApp(order.phone,prepared?preparedMessage(order):reminderMessage(order));
+          if(confirm('No se pudo preparar la tarjeta. ¿Abrir el mensaje como texto?'))openWhatsApp(order.phone,fallbackMessage);
         }
       }
       root.querySelector('#nav-orders').onclick=()=>{ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos activos por día';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value='';showPanel('orders-screen');renderOrders();};root.querySelector('#nav-all-orders').onclick=()=>{ordersMode='all';root.querySelector('#orders-heading').textContent='Todos los pedidos activos';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#nav-clients').onclick=()=>{showPanel('clients-screen');renderAgenda();};root.querySelector('#nav-history').onclick=()=>{ordersMode='history';root.querySelector('#orders-heading').textContent='Historial de entregados y cancelados';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#orders-date').onchange=renderOrders;
