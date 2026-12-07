@@ -598,7 +598,7 @@
           ctx.fillStyle='#fff';
           ctx.font='bold 34px sans-serif';
           for(const line of footer){ctx.fillText(line,margin,y,textWidth);y+=50;}
-          Android.shareReminderImage(String(order.number),canvas.toDataURL('image/jpeg',0.9).split(',')[1]);
+          Android.shareReminderImage(String(order.number),cleanPhone(order.phone||''),canvas.toDataURL('image/jpeg',0.9).split(',')[1]);
         } catch(error) {
           if(confirm('No se pudo preparar la tarjeta. ¿Abrir el mensaje como texto?'))openWhatsApp(order.phone,fallbackMessage);
         }

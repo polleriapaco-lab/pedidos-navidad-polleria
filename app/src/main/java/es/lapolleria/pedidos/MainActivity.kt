@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
         }.getOrDefault("")
 
         @JavascriptInterface
-        fun shareReminderImage(orderNumber: String, image: String) {
+        fun shareReminderImage(orderNumber: String, phone: String, image: String) {
             val result = runCatching {
                 val directory = File(cacheDir, "exports").apply { mkdirs() }
                 val number = orderNumber.replace(Regex("[^A-Za-z0-9-]"), "_").take(32)
@@ -163,6 +163,10 @@ class MainActivity : AppCompatActivity() {
                     for (target in listOf("com.whatsapp.w4b", "com.whatsapp", null)) {
                         try {
                             val share = Intent(intent).setPackage(target)
+                            if (target != null && phone.matches(Regex("[1-9][0-9]{7,14}"))) {
+                                // WhatsApp may ignore this recipient hint and show its contact picker.
+                                share.putExtra("jid", "$phone@s.whatsapp.net")
+                            }
                             startActivity(if (target == null) Intent.createChooser(share, "Compartir recordatorio") else share)
                             return@runOnUiThread
                         } catch (_: ActivityNotFoundException) {
