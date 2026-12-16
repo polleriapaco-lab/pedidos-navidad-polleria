@@ -142,18 +142,19 @@
     <h3>Resumen del pedido</h3>
     <div class="summary" id="summary"></div>
     <div class="whatsapp" id="whatsapp-preview"></div>
-    <div class="actions"><button type="button" class="btn" data-back="4">← Modificar</button><button type="button" class="btn btn-primary" id="confirm">Confirmar y abrir WhatsApp</button></div>
+    <div class="actions"><button type="button" class="btn" data-back="4">← Modificar</button><button type="button" class="btn btn-primary" id="confirm">Guardar y compartir tarjeta</button><button type="button" class="btn" id="confirm-direct">Guardar y abrir chat con texto</button></div>
   </section>
 
   <section class="panel" id="done" hidden>
     <h3>✓ Pedido guardado</h3>
     <p id="done-text"></p>
-    <div class="actions"><button type="button" class="btn" id="retry-whatsapp">Volver a abrir WhatsApp</button><button type="button" class="btn btn-primary" id="new-order">Crear otro pedido</button></div>
+    <div class="actions"><button type="button" class="btn" id="retry-whatsapp">Volver a compartir tarjeta</button><button type="button" class="btn" id="direct-whatsapp">Abrir chat con texto</button><button type="button" class="btn btn-primary" id="new-order">Crear otro pedido</button></div>
   </section>
 
   <section class="panel" id="orders-screen" hidden>
     <h3 id="orders-heading">Pedidos por día</h3>
     <label class="form-label" id="orders-filter-label">Elige el día de recogida<input type="date" class="form-control" id="orders-date"></label>
+    <label class="form-label">Buscar por número de pedido<input class="form-control" id="order-search" type="search" placeholder="Ej. 23-10" autocomplete="off"></label>
     <div id="orders-list"></div>
     <div class="actions"><button type="button" class="btn" id="print-day">🖨 Imprimir / guardar PDF del día</button><button type="button" class="btn" id="excel-day">📊 Exportar día para Excel</button></div>
   </section>
@@ -485,7 +486,8 @@
       const updatedMessage=o=>'Hola, '+o.name+'.\n\nHemos actualizado su pedido nº '+o.number+':\n\n'+o.items.map(x=>'• '+itemDetail(x)).join('\n')+'\n\n📅 Nuevo día de recogida: '+prettyDate(o.date)+'.\n\nMuchas gracias.\n\n'+shop;
       const openWhatsApp=(phone,message)=>{const n=cleanPhone(phone);if(!n){alert('No hay un teléfono válido para abrir WhatsApp.');return;}if(window.Android?.openWhatsApp)Android.openWhatsApp(n,message);else window.open('https://wa.me/'+n+'?text='+encodeURIComponent(message),'_blank');};
       root.querySelector('#to-summary').onclick=()=>{pickup=pickupInput.value||pickup;if(!cart.length){alert('Añade al menos un producto al pedido.');return;}if(!pickup){alert('Elige el día de recogida.');return;}const chosen=selectedClientId&&clients.find(x=>x.id===selectedClientId);if(chosen?.blacklisted){alert('🚫 Este cliente está en la LISTA NEGRA por: '+(chosen.blacklistReason||'pedido no recogido')+'\n\nNo se puede continuar con el pedido. Si aun así quiere aceptarlo, quite primero la marca desde Clientes.');return;}if(orders.filter(o=>o.date===pickup&&o.status!=='Cancelado').length>=limit()){alert('Ese día ha alcanzado el límite máximo de '+limit()+' pedidos.');return;}const name=root.querySelector('#customer-name').value.trim()||'Cliente';const phone=root.querySelector('#customer-phone').value.trim()||'Sin teléfono';const deposit=root.querySelector('#deposit-status').value,amount=root.querySelector('#deposit-amount').value.trim();currentNumber=nextOrderNumber(pickup);const lines=cart.map(x=>x.product+' — '+x.quantity+' — '+x.prep).join('<br>');root.querySelector('#summary').innerHTML='<div class="summary-row"><span class="muted">Pedido</span><strong>'+currentNumber+'</strong></div><div class="summary-row"><span class="muted">Cliente</span><span>'+name+' · '+phone+'</span></div><div class="summary-row"><span class="muted">Productos</span><span>'+lines+'</span></div><div class="summary-row"><span class="muted">Señal</span><strong>'+deposit+(amount?' · '+amount:'')+'</strong></div><div class="summary-row"><span class="muted">Recogida</span><strong>'+prettyDate(pickup)+'</strong></div>';currentWhatsAppMessage=confirmationMessage(name,currentNumber,pickup,cart);root.querySelector('#whatsapp-preview').textContent=currentWhatsAppMessage;go(5);};
-      field('confirm').onclick=()=>{
+      function confirmOrder(withCard){
+        if(field('screen-5').hidden)return;
         const phone=field('customer-phone').value.trim();
         const order={
           number:currentNumber,
@@ -516,6 +518,9 @@
           : 'Para enviar la confirmación, añade un teléfono válido desde Modificar pedido.');
         const message=currentWhatsAppMessage;
         field('retry-whatsapp').hidden=!validPhone;
+        field('direct-whatsapp').hidden=!validPhone;
+        const openConfirmationChat=()=>openWhatsApp(order.phone,message);
+        field('direct-whatsapp').onclick=openConfirmationChat;
         const shareConfirmation=()=>shareOrderCard(order,'Confirmación de pedido','. Le confirmamos que su pedido ha quedado registrado.',message);
         field('retry-whatsapp').onclick=shareConfirmation;
 
@@ -529,17 +534,28 @@
         } catch(error) {
           console.warn('No se pudo programar el recordatorio',error);
         }
-        if(validPhone)shareConfirmation();
-      };
+        if(validPhone){
+          if(withCard)shareConfirmation();
+          else openConfirmationChat();
+        }
+      }
+      field('confirm').onclick=()=>confirmOrder(true);
+      field('confirm-direct').onclick=()=>confirmOrder(false);
       function resetOrder(){cart=[];pickup='';currentNumber='';showFamily('');selectedClientId=null;pickupInput.value='';root.querySelector('#customer-name').value='';root.querySelector('#customer-phone').value='';root.querySelector('#client-search').value='';root.querySelector('#client-suggestions').innerHTML='';root.querySelector('#client-status').textContent='Si es nuevo, escribe sus datos. Se guardará automáticamente al confirmar.';root.querySelector('#deposit-status').value='Pendiente';root.querySelector('#deposit-amount').value='';renderCart();go(1);}
       root.querySelector('#new-order').onclick=resetOrder;root.querySelector('#nav-new').onclick=resetOrder;
       let ordersMode='day';
       function activeOrder(o){return !['Entregado','Cancelado'].includes(o.status);}
       function statusClass(status){return status==='Preparado'?' prepared':'';}
+      function orderNumberKey(value){
+        return String(value??'').trim().replace(/[–—−]/g,'-').replace(/\s+/g,'');
+      }
+      field('order-search').oninput=renderOrders;
       function renderOrders(){
         const selected=root.querySelector('#orders-date').value,list=root.querySelector('#orders-list');list.innerHTML='';
-        if(ordersMode==='day'&&!selected){list.innerHTML='<p class="muted">Selecciona un día para ver todos sus pedidos.</p>';return;}
+        const search=orderNumberKey(field('order-search').value);
+        if(ordersMode==='day'&&!selected&&!search){list.innerHTML='<p class="muted">Selecciona un día para ver todos sus pedidos.</p>';return;}
         const visible=orders.filter(o=>{
+          if(search)return orderNumberKey(o.number)===search;
           if(ordersMode==='history')return !activeOrder(o);
           if(ordersMode==='day')return o.date===selected;
           return activeOrder(o);
@@ -562,7 +578,7 @@
             r.querySelector('.print-one').onclick=()=>printOrder(o);group.appendChild(r);
           });list.appendChild(group);
         });
-        if(!list.children.length)list.innerHTML='<p class="muted">'+(ordersMode==='history'?'Todavía no hay pedidos entregados o cancelados.':'No hay pedidos activos con estos criterios.')+'</p>';
+        if(!list.children.length)list.innerHTML='<p class="muted">'+(search?'No hay pedidos con ese número.':ordersMode==='history'?'Todavía no hay pedidos entregados o cancelados.':'No hay pedidos activos con estos criterios.')+'</p>';
       }
       function addEditItem(item={product:'',quantity:'1 unidad',prep:'Entero'}){
         const row=document.createElement('div');row.className='edit-item';
@@ -684,7 +700,7 @@
           if(confirm('No se pudo preparar la tarjeta. ¿Abrir el mensaje como texto?'))openWhatsApp(order.phone,fallbackMessage);
         }
       }
-      root.querySelector('#nav-orders').onclick=()=>{ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos activos por día';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value='';showPanel('orders-screen');renderOrders();};root.querySelector('#nav-all-orders').onclick=()=>{ordersMode='all';root.querySelector('#orders-heading').textContent='Todos los pedidos activos';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#nav-clients').onclick=()=>{showPanel('clients-screen');renderAgenda();};root.querySelector('#nav-history').onclick=()=>{ordersMode='history';root.querySelector('#orders-heading').textContent='Historial de entregados y cancelados';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#orders-date').onchange=renderOrders;
+      root.querySelector('#nav-orders').onclick=()=>{field('order-search').value='';ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos activos por día';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value='';showPanel('orders-screen');renderOrders();};root.querySelector('#nav-all-orders').onclick=()=>{field('order-search').value='';ordersMode='all';root.querySelector('#orders-heading').textContent='Todos los pedidos activos';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#nav-clients').onclick=()=>{showPanel('clients-screen');renderAgenda();};root.querySelector('#nav-history').onclick=()=>{field('order-search').value='';ordersMode='history';root.querySelector('#orders-heading').textContent='Historial de entregados y cancelados';root.querySelector('#orders-filter-label').hidden=true;showPanel('orders-screen');renderOrders();};root.querySelector('#orders-date').onchange=renderOrders;
       function selectedReportDate(){return root.querySelector('#orders-date').value;}
       function dayOrders(date){return orders.filter(o=>o.date===date&&o.status!=='Cancelado').sort((a,b)=>a.number.localeCompare(b.number,'es',{numeric:true}));}
       function printDayReport(){
@@ -704,7 +720,7 @@
       }
       root.querySelector('#print-day').onclick=printDayReport;root.querySelector('#excel-day').onclick=exportDayExcel;
       function renderTomorrowBadge(){const tomorrow=future(1),total=orders.filter(o=>o.date===tomorrow&&o.status!=='Cancelado'&&o.status!=='Entregado').length;root.querySelector('#nav-tomorrow').textContent='🔔 Mañana ('+total+')';}
-      root.querySelector('#nav-tomorrow').onclick=()=>{ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos para mañana';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value=future(1);showPanel('orders-screen');renderOrders();};
+      root.querySelector('#nav-tomorrow').onclick=()=>{field('order-search').value='';ordersMode='day';root.querySelector('#orders-heading').textContent='Pedidos para mañana';root.querySelector('#orders-filter-label').hidden=false;root.querySelector('#orders-date').value=future(1);showPanel('orders-screen');renderOrders();};
       root.querySelector('#nav-backup').onclick=()=>{const data=JSON.stringify({createdAt:new Date().toISOString(),version:5,orders,clients,customProducts},null,2);if(window.Android?.shareBackup)Android.shareBackup(data);else{const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='copia-pedidos-navidad.json';a.click();URL.revokeObjectURL(url);}};
       root.querySelector('#nav-restore').onclick=()=>root.querySelector('#restore-file').click();
       root.querySelector('#restore-file').onchange=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);if(!Array.isArray(data.orders))throw new Error();if(confirm('Se sustituirán los pedidos actuales por los de la copia. ¿Continuar?')){if(Array.isArray(data.customProducts)){
