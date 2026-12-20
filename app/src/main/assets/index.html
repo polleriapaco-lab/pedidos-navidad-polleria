@@ -756,7 +756,17 @@
       function printDayReport(){
         const date=selectedReportDate();if(!date){alert('Selecciona primero el día que quieres imprimir.');return;}
         const rows=dayOrders(date);if(!rows.length){alert('No hay pedidos para ese día.');return;}
-        printReport('Pedidos del '+prettyDate(date),'<p><strong>Total: '+rows.length+' pedidos</strong></p>'
+        const title='Pedidos del '+prettyDate(date);
+        if(window.Android?.printDailyOrders){
+          const sections=rows.map(order=>[
+            'Pedido '+order.number+' · '+order.name,
+            'Teléfono: '+(order.phone||'')+' · Estado: '+order.status+' · Señal: '+(order.deposit||'')+(order.depositAmount?' · '+order.depositAmount:''),
+            ...order.items.map(item=>'• '+itemDetail(item))
+          ].join('\n'));
+          window.Android.printDailyOrders(title,['LA POLLERÍA 2.0',title,'Total: '+rows.length+' pedidos','',sections.join('\n\n'),'',shop].join('\n'));
+          return;
+        }
+        printReport(title,'<p><strong>Total: '+rows.length+' pedidos</strong></p>'
           +rows.map(orderReportSection).join(''));
       }
       function csvCell(v){return '"'+String(v??'').replaceAll('"','""')+'"';}

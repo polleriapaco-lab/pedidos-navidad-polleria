@@ -203,6 +203,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun printDailyOrders(title: String, contents: String) {
+            runOnUiThread {
+                try {
+                    val manager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+                    val attributes = PrintAttributes.Builder()
+                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                        .setMinMargins(PrintAttributes.Margins(500, 500, 500, 500))
+                        .build()
+                    manager.print(title, DailyOrdersPrintAdapter(this@MainActivity, title, contents), attributes)
+                } catch (_: RuntimeException) {
+                    Toast.makeText(this@MainActivity, "No se pudo abrir la impresión.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun printReport(title: String, html: String) {
             runOnUiThread {
                 val previous = printJob
