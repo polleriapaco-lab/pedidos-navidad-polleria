@@ -630,7 +630,39 @@
       root.querySelector('#edit-cancel').onclick=closeEditor;
       root.querySelector('#edit-save').onclick=()=>saveEditedOrder(false);
       root.querySelector('#edit-save-whatsapp').onclick=()=>saveEditedOrder(true);
-      function printOrder(o){const previous=document.body.innerHTML;document.body.innerHTML='<main style="padding:30px;font-family:sans-serif"><h1>LA POLLERÍA 2.0</h1><h2>PEDIDO '+o.number+'</h2><p><strong>Cliente:</strong> '+o.name+' · '+o.phone+'</p><p><strong>Recogida:</strong> '+prettyDate(o.date)+'</p><p><strong>Estado:</strong> '+o.status+' · <strong>Señal:</strong> '+o.deposit+(o.depositAmount?' · '+o.depositAmount:'')+'</p><hr><h3>Productos y preparación</h3>'+o.items.map(x=>'<p><strong>'+x.product+'</strong> — '+x.quantity+'<br>Preparación: '+x.prep+'</p>').join('')+'<hr><p>'+shop.replaceAll('\n','<br>')+'</p></main>';if(window.Android?.printPage)Android.printPage();else window.print();setTimeout(()=>location.reload(),1200);}
+      function printText(value){
+        return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+      }
+
+      function printReport(title,contents){
+        const html='<!doctype html><html lang="es"><meta charset="utf-8"><title>'+printText(title)+'</title>'
+          +'<style>body{font:12pt Arial,sans-serif;color:#111;padding:12px}h1{font-size:20pt}h2{font-size:16pt}h3{font-size:13pt;break-after:avoid}section{border-top:1px solid #444;margin-top:12px}li{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}.count-row{display:grid;grid-template-columns:2fr 1fr 2fr;gap:12px;padding:7px 0;border-bottom:1px solid #ddd;break-inside:avoid}</style>'
+          +'<body><h1>LA POLLERÍA 2.0</h1><h2>'+printText(title)+'</h2>'+contents+'<hr><p>'
+          +printText(shop).replaceAll('\n','<br>')+'</p></body></html>';
+        if(window.Android?.printReport){
+          window.Android.printReport(title,html);
+          return;
+        }
+        const report=window.open('','_blank');
+        if(!report){alert('Permite abrir la vista de impresión.');return;}
+        report.document.open();
+        report.document.write(html);
+        report.document.close();
+        report.focus();
+        report.print();
+      }
+
+      function orderReportSection(order){
+        const deposit=order.deposit+(order.depositAmount?' · '+order.depositAmount:'');
+        return '<section><h3>Pedido '+printText(order.number)+' · '+printText(order.name)+'</h3>'
+          +'<p><strong>Teléfono:</strong> '+printText(order.phone)+' · <strong>Recogida:</strong> '+printText(prettyDate(order.date))
+          +'<br><strong>Estado:</strong> '+printText(order.status)+' · <strong>Señal:</strong> '+printText(deposit)
+          +'</p><ul>'+order.items.map(item=>'<li>'+printText(itemDetail(item))+'</li>').join('')+'</ul></section>';
+      }
+
+      function printOrder(order){
+        printReport('Pedido '+order.number,orderReportSection(order));
+      }
       function sendReminder(order){
         const prepared=order.status==='Preparado';
         return shareOrderCard(order,prepared?'Pedido preparado':'Recordatorio de recogida',
@@ -724,8 +756,8 @@
       function printDayReport(){
         const date=selectedReportDate();if(!date){alert('Selecciona primero el día que quieres imprimir.');return;}
         const rows=dayOrders(date);if(!rows.length){alert('No hay pedidos para ese día.');return;}
-        document.body.innerHTML='<main style="padding:24px;font-family:Arial,sans-serif;color:#111;background:#fff"><h1>LA POLLERÍA 2.0</h1><h2>Pedidos del '+prettyDate(date)+'</h2><p><strong>Total: '+rows.length+' pedidos</strong></p>'+rows.map(o=>'<section style="padding:12px 0;border-top:2px solid #222;page-break-inside:avoid"><h3>Pedido '+o.number+' · '+o.name+'</h3><p><strong>Teléfono:</strong> '+o.phone+' &nbsp; <strong>Estado:</strong> '+o.status+' &nbsp; <strong>Señal:</strong> '+o.deposit+(o.depositAmount?' · '+o.depositAmount:'')+'</p>'+o.items.map(x=>'<p>• <strong>'+x.product+'</strong> — '+x.quantity+' — '+x.prep+'</p>').join('')+'</section>').join('')+'<hr><p>'+shop.replaceAll('\n','<br>')+'</p></main>';
-        if(window.Android?.printPage)Android.printPage();else window.print();setTimeout(()=>location.reload(),1500);
+        printReport('Pedidos del '+prettyDate(date),'<p><strong>Total: '+rows.length+' pedidos</strong></p>'
+          +rows.map(orderReportSection).join(''));
       }
       function csvCell(v){return '"'+String(v??'').replaceAll('"','""')+'"';}
       function exportDayExcel(){
@@ -746,8 +778,8 @@
           localStorage.setItem(catalogKey,JSON.stringify(customProducts));
           renderCatalog();
         }orders=data.orders;clients=Array.isArray(data.clients)?data.clients:[];orders.forEach(o=>upsertClient(o.name,o.phone));saveOrders();saveClients();orders.filter(o=>!['Entregado','Cancelado'].includes(o.status)).forEach(o=>window.Android?.scheduleReminder?.(o.number,o.name,o.date));renderTomorrowBadge();alert('Copia restaurada correctamente.');}}catch(_){alert('El archivo no es una copia válida.');}};reader.readAsText(file);e.target.value='';};
-      function renderCount(){const from=root.querySelector('#count-from').value,to=root.querySelector('#count-to').value,counts={};orders.filter(o=>(!from||o.date>=from)&&(!to||o.date<=to)&&o.status!=='Cancelado').forEach(o=>o.items.forEach(x=>{const units=parseInt(x.quantity)||1;const key=x.product+'|'+x.prep;counts[key]=(counts[key]||0)+units;}));const box=root.querySelector('#count-list');box.innerHTML='<div class="count-row"><strong>Producto</strong><strong>Cantidad</strong><strong>Preparación</strong></div>';Object.entries(counts).sort().forEach(([key,total])=>{const [product,prep]=key.split('|');const r=document.createElement('div');r.className='count-row';r.innerHTML='<span>'+product+'</span><strong>'+total+'</strong><span>'+prep+'</span>';box.appendChild(r);});}
-      root.querySelector('#nav-count').onclick=()=>{showPanel('count-screen');renderCount();};root.querySelector('#count-from').onchange=renderCount;root.querySelector('#count-to').onchange=renderCount;root.querySelector('#print-count').onclick=()=>window.Android?.printPage?Android.printPage():window.print();
+      function renderCount(){const from=root.querySelector('#count-from').value,to=root.querySelector('#count-to').value,counts={};orders.filter(o=>(!from||o.date>=from)&&(!to||o.date<=to)&&o.status!=='Cancelado').forEach(o=>o.items.forEach(x=>{const units=parseInt(x.quantity)||1;const key=x.product+'|'+x.prep;counts[key]=(counts[key]||0)+units;}));const box=root.querySelector('#count-list');box.innerHTML='<div class="count-row"><strong>Producto</strong><strong>Cantidad</strong><strong>Preparación</strong></div>';Object.entries(counts).sort().forEach(([key,total])=>{const [product,prep]=key.split('|');const r=document.createElement('div');r.className='count-row';r.innerHTML='<span>'+printText(product)+'</span><strong>'+total+'</strong><span>'+printText(prep)+'</span>';box.appendChild(r);});}
+      root.querySelector('#nav-count').onclick=()=>{showPanel('count-screen');renderCount();};root.querySelector('#count-from').onchange=renderCount;root.querySelector('#count-to').onchange=renderCount;root.querySelector('#print-count').onclick=()=>printReport('Recuento de productos',field('count-list').innerHTML);
       root.querySelector('#daily-limit').onchange=()=>{localStorage.setItem('polleria_daily_limit',root.querySelector('#daily-limit').value);renderCount();};
       renderTomorrowBadge();
     })();

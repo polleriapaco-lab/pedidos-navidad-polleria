@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.print.PrintAttributes
+import android.print.PrintJob
 import android.print.PrintManager
 import android.provider.Settings
 import android.util.Base64
@@ -33,6 +34,8 @@ import java.time.ZoneId
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
+    private var printView: WebView? = null
+    private var printJob: PrintJob? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -200,14 +203,34 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun printPage() {
+        fun printReport(title: String, html: String) {
             runOnUiThread {
-                val manager = getSystemService(Context.PRINT_SERVICE) as PrintManager
-                manager.print(
-                    "Pedidos La Pollería 2.0",
-                    webView.createPrintDocumentAdapter("Pedidos La Pollería 2.0"),
-                    PrintAttributes.Builder().build()
-                )
+                val previous = printJob
+                if (printView != null && (previous == null || (!previous.isCompleted && !previous.isCancelled && !previous.isFailed))) {
+                    Toast.makeText(this@MainActivity, "Ya hay un documento en impresión.", Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                printView?.destroy()
+                printJob = null
+                val report = WebView(this@MainActivity)
+                printView = report
+                report.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        if (printView !== view || printJob != null || isFinishing || isDestroyed) return
+                        try {
+                            val manager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+                            val attributes = PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                .build()
+                            printJob = manager.print(title, view.createPrintDocumentAdapter(title), attributes)
+                        } catch (_: RuntimeException) {
+                            printView = null
+                            view.destroy()
+                            Toast.makeText(this@MainActivity, "No se pudo abrir la impresión.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                report.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
             }
         }
 
