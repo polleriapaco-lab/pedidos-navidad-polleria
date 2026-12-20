@@ -24,6 +24,15 @@ internal class DailyOrdersPrintAdapter(
     private lateinit var layout: StaticLayout
     private val pageLines = mutableListOf<IntRange>()
 
+    private inline fun withPdf(block: (PrintedPdfDocument) -> Unit) {
+        val pdf = PrintedPdfDocument(context, attributes)
+        try {
+            block(pdf)
+        } finally {
+            pdf.close()
+        }
+    }
+
     override fun onLayout(
         oldAttributes: PrintAttributes?,
         newAttributes: PrintAttributes,
@@ -37,7 +46,7 @@ internal class DailyOrdersPrintAdapter(
         }
         try {
             attributes = newAttributes
-            PrintedPdfDocument(context, attributes).use { pdf ->
+            withPdf { pdf ->
                 val width = pdf.pageContentRect.width()
                 val height = pdf.pageContentRect.height()
                 val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -74,10 +83,10 @@ internal class DailyOrdersPrintAdapter(
         cancellation: CancellationSignal,
         callback: WriteResultCallback
     ) {
-        val selected = pageLines.indices.filter { index -> pages.any { it.contains(index) } }
+        val selected = pageLines.indices.filter { index -> pages.any { index in it.start..it.end } }
         try {
             ParcelFileDescriptor.AutoCloseOutputStream(destination).use { output ->
-                PrintedPdfDocument(context, attributes).use { pdf ->
+                withPdf { pdf ->
                     for (index in selected) {
                         if (cancellation.isCanceled) break
                         val lines = pageLines[index]
