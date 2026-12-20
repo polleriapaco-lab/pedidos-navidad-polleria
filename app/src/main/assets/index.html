@@ -44,6 +44,10 @@
     #navidad-app .whatsapp { padding:18px; border-radius:16px; background:color-mix(in srgb,var(--green) 12%,var(--card)); border:2px solid color-mix(in srgb,var(--green) 45%,var(--border)); white-space:pre-line; line-height:1.55; }
     #navidad-app .whatsapp::before { content:'💬 Vista previa de WhatsApp'; display:block; margin-bottom:10px; font-weight:750; color:var(--green); }
     #navidad-app .btn-primary { min-height:48px; font-weight:700; }
+    #navidad-app .order-row[data-status="Pendiente"] { background:#dcf4df; }
+    #navidad-app .order-row[data-status="Preparado"] { background:#fff0aa; }
+    #navidad-app .order-row[data-status="Entregado"] { background:#ffd9d9; }
+    #navidad-app .order-row[data-status] { padding-inline:12px; }
     #navidad-app .order-group { margin-top:14px; }
     #navidad-app .order-row { display:grid; grid-template-columns:90px 1fr 220px; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid var(--border); }
     #navidad-app .order-actions { display:grid; gap:7px; }
@@ -582,7 +586,7 @@
         Object.entries(grouped).forEach(([date,rows])=>{
           const group=document.createElement('div');group.className='order-group';group.innerHTML='<strong>'+prettyDate(date)+' · '+rows.length+' pedidos</strong>';
           rows.forEach(o=>{
-            const r=document.createElement('div');r.className='order-row';
+            const r=document.createElement('div');r.className='order-row';r.dataset.status=o.status;
             const details=o.items.map(x=>'<span>'+x.product+' · '+x.quantity+' · <strong>'+x.prep+'</strong></span>').join('<br>');
             const active=activeOrder(o);
             r.innerHTML='<strong>'+o.number+'</strong><span><strong>'+o.name+'</strong> · '+o.phone+'<br><span class="muted text-small">'+details+'</span><br><span class="text-small"><strong>Señal: '+o.deposit+(o.depositAmount?' · '+o.depositAmount:'')+'</strong></span><br><span class="status-badge'+statusClass(o.status)+'">'+o.status+'</span></span><div class="order-actions">'+(active?'<button type="button" class="btn edit-order">✏️ Modificar pedido</button><button type="button" class="btn toggle-ready">'+(o.status==='Preparado'?'↩ Volver a pendiente':'🟠 Marcar preparado')+'</button><button type="button" class="btn btn-primary remind">📲 '+(o.status==='Preparado'?'Avisar: ya preparado':'Enviar recordatorio')+'</button><button type="button" class="btn delivered">✅ Entregado y quitar de activos</button><button type="button" class="btn danger blacklist-order">🚫 Lista negra</button><button type="button" class="btn danger cancel-order">Cancelar pedido</button>':'<button type="button" class="btn restore-order">↩ Recuperar pedido</button>')+'<button type="button" class="btn print-one">Imprimir</button></div>';
@@ -763,7 +767,7 @@
             'Teléfono: '+(order.phone||'')+' · Estado: '+order.status+' · Señal: '+(order.deposit||'')+(order.depositAmount?' · '+order.depositAmount:''),
             ...order.items.map(item=>'• '+itemDetail(item))
           ].join('\n'));
-          window.Android.printDailyOrders(title,['LA POLLERÍA 2.0',title,'Total: '+rows.length+' pedidos','',sections.join('\n\n'),'',shop].join('\n'));
+          window.Android.printDailyOrders(title,JSON.stringify([['LA POLLERÍA 2.0',title,'Total: '+rows.length+' pedidos'].join('\n'),...sections,shop]));
           return;
         }
         printReport(title,'<p><strong>Total: '+rows.length+' pedidos</strong></p>'
