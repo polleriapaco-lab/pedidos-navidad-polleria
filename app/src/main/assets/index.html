@@ -65,7 +65,7 @@
     #navidad-app .edit-item { display:grid; grid-template-columns:1.25fr .8fr 1.25fr auto; gap:9px; align-items:end; padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--card); }
     #navidad-app .edit-item .form-label { margin:0; }
     #navidad-app .danger { color:#fff; background:#a52b2b; border-color:#c74646; }
-    #navidad-app .count-row { display:grid; grid-template-columns:1fr 100px 1fr; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); }
+    #navidad-app .count-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); }
     #navidad-app [hidden] { display:none !important; }
     @media(max-width:650px){ #navidad-app .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));} #navidad-app .choice-grid{grid-template-columns:1fr;} #navidad-app .fields{grid-template-columns:1fr;} #navidad-app .calendar{grid-template-columns:repeat(2,minmax(0,1fr));} #navidad-app .step span{display:none;} #navidad-app .order-row{grid-template-columns:1fr;} #navidad-app .edit-item{grid-template-columns:1fr;} }
   </style>
@@ -640,7 +640,7 @@
 
       function printReport(title,contents){
         const html='<!doctype html><html lang="es"><meta charset="utf-8"><title>'+printText(title)+'</title>'
-          +'<style>body{font:12pt Arial,sans-serif;color:#111;padding:12px}h1{font-size:20pt}h2{font-size:16pt}h3{font-size:13pt;break-after:avoid}section{border-top:1px solid #444;margin-top:12px}li{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}.count-row{display:grid;grid-template-columns:2fr 1fr 2fr;gap:12px;padding:7px 0;border-bottom:1px solid #ddd;break-inside:avoid}</style>'
+          +'<style>body{font:12pt Arial,sans-serif;color:#111;padding:12px}h1{font-size:20pt}h2{font-size:16pt}h3{font-size:13pt;break-after:avoid}section{border-top:1px solid #444;margin-top:12px}li{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}.count-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:7px 0;border-bottom:1px solid #ddd;break-inside:avoid}</style>'
           +'<body><h1>LA POLLERÍA 2.0</h1><h2>'+printText(title)+'</h2>'+contents+'<hr><p>'
           +printText(shop).replaceAll('\n','<br>')+'</p></body></html>';
         if(window.Android?.printReport){
@@ -792,7 +792,48 @@
           localStorage.setItem(catalogKey,JSON.stringify(customProducts));
           renderCatalog();
         }orders=data.orders;clients=Array.isArray(data.clients)?data.clients:[];orders.forEach(o=>upsertClient(o.name,o.phone));saveOrders();saveClients();orders.filter(o=>!['Entregado','Cancelado'].includes(o.status)).forEach(o=>window.Android?.scheduleReminder?.(o.number,o.name,o.date));renderTomorrowBadge();alert('Copia restaurada correctamente.');}}catch(_){alert('El archivo no es una copia válida.');}};reader.readAsText(file);e.target.value='';};
-      function renderCount(){const from=root.querySelector('#count-from').value,to=root.querySelector('#count-to').value,counts={};orders.filter(o=>(!from||o.date>=from)&&(!to||o.date<=to)&&o.status!=='Cancelado').forEach(o=>o.items.forEach(x=>{const units=parseInt(x.quantity)||1;const key=x.product+'|'+x.prep;counts[key]=(counts[key]||0)+units;}));const box=root.querySelector('#count-list');box.innerHTML='<div class="count-row"><strong>Producto</strong><strong>Cantidad</strong><strong>Preparación</strong></div>';Object.entries(counts).sort().forEach(([key,total])=>{const [product,prep]=key.split('|');const r=document.createElement('div');r.className='count-row';r.innerHTML='<span>'+printText(product)+'</span><strong>'+total+'</strong><span>'+printText(prep)+'</span>';box.appendChild(r);});}
+      function countProducts(orders,from,to){
+        const products=new Map();
+        for(const order of orders){
+          if(order.status==='Cancelado'||(from&&order.date<from)||(to&&order.date>to))continue;
+          for(const item of order.items){
+            const name=String(item.product??'').trim().replace(/\s+/g,' ');
+            if(!name)continue;
+            const key=name.normalize('NFC').toLocaleLowerCase('es');
+            if(!products.has(key))products.set(key,{name,units:0,grams:0,other:[]});
+            const product=products.get(key);
+            const quantity=String(item.quantity??'').trim();
+            const match=quantity.match(/^(\d+(?:[.,]\d+)?)\s*(unidad(?:es)?|uds?\.?|piezas?|kg|kilos?|g|gramos?)?$/i);
+            if(!match){
+              product.other.push(quantity||'Cantidad sin indicar');
+              continue;
+            }
+            const amount=Number(match[1].replace(',','.'));
+            const unit=(match[2]||'').toLowerCase();
+            if(/^(kg|kilo)/.test(unit))product.grams+=amount*1000;
+            else if(/^(g|gramo)/.test(unit))product.grams+=amount;
+            else product.units+=amount;
+          }
+        }
+        return [...products.values()].sort((a,b)=>a.name.localeCompare(b.name,'es'));
+      }
+
+      function renderCount(){
+        const from=field('count-from').value,to=field('count-to').value;
+        const box=field('count-list');
+        const format=new Intl.NumberFormat('es-ES',{maximumFractionDigits:6});
+        box.innerHTML='<div class="count-row"><strong>Producto</strong><strong>Cantidad total</strong></div>';
+        for(const product of countProducts(orders,from,to)){
+          const totals=[];
+          if(product.units)totals.push(format.format(product.units)+(product.units===1?' unidad':' unidades'));
+          if(product.grams)totals.push(format.format(product.grams/1000)+' kg');
+          totals.push(...product.other);
+          const row=document.createElement('div');
+          row.className='count-row';
+          row.innerHTML='<span>'+printText(product.name)+'</span><strong>'+printText(totals.join(' + ')||'0')+'</strong>';
+          box.appendChild(row);
+        }
+      }
       root.querySelector('#nav-count').onclick=()=>{showPanel('count-screen');renderCount();};root.querySelector('#count-from').onchange=renderCount;root.querySelector('#count-to').onchange=renderCount;root.querySelector('#print-count').onclick=()=>printReport('Recuento de productos',field('count-list').innerHTML);
       root.querySelector('#daily-limit').onchange=()=>{localStorage.setItem('polleria_daily_limit',root.querySelector('#daily-limit').value);renderCount();};
       renderTomorrowBadge();
